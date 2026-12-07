@@ -21,7 +21,7 @@ Build and push the `Containerfile` image first if you use your own registry. The
 | `replicaCount` | `2` | Number of replicas. More than one turns on leader election and adds the Role, RoleBinding and PodDisruptionBudget. |
 | `topologySpreadConstraints` | `[]` | Pod topology spread constraints. When empty and `replicaCount` is greater than 1, the chart spreads replicas across nodes with a soft constraint. |
 | `image.repository` | `ghcr.io/willhaben/cloudflare-prometheus-exporter-go` | Image repository, without the tag. |
-| `image.tag` | `""` | An empty value uses `Chart.AppVersion`. |
+| `image.tag` | `""` | An empty value uses `v` plus `Chart.AppVersion`, for example `v0.6.0`. |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `apiToken.existingSecret` | `""` | Name of an existing Secret that holds the token. Use this value in production. |
 | `apiToken.existingSecretKey` | `CLOUDFLARE_API_TOKEN` | Key in that Secret. |

@@ -2,7 +2,7 @@
 
 A Prometheus exporter for Cloudflare zone analytics. It follows the structure of [YACE](https://github.com/nerdswords/yet-another-cloudwatch-exporter). It is a plain Go binary with YAML-configured discovery jobs and tag-based resource filtering. It does not use the Cloudflare Workers runtime. You can deploy it as an ordinary Kubernetes pod.
 
-This project is a rewrite of [cloudflare-prometheus-exporter](https://github.com/talosrobert/cloudflare-prometheus-exporter). It covers a core subset of the metrics of that project. The subset includes zone and account discovery, HTTP request analytics, and Cloudflare Resource Tagging. Resource Tagging filters the zones that are scraped. These metric families are not yet ported: firewall, SSL certs, Magic Transit, Workers, Logpush, Stream, Images, and network analytics.
+This project is a rewrite of [cloudflare-prometheus-exporter](https://github.com/talosrobert/cloudflare-prometheus-exporter). It covers a core subset of the metrics of that project. The subset includes zone and account discovery, HTTP, DNS, error and latency, and firewall and WAF event analytics. It also includes Cloudflare Resource Tagging. Resource Tagging filters the zones that the exporter scrapes. The exporter does not yet port these metric families: SSL certs, Magic Transit, Workers, Logpush, Stream, Images, and network analytics.
 
 ## Features
 
@@ -14,7 +14,7 @@ The exporter stores no state. Every scrape queries Cloudflare directly. You can 
 
 ## High availability
 
-You can run several replicas. Set `-leader-election-lease` to the name of a Kubernetes Lease. The replicas then use Lease leader election. Only the leader queries Cloudflare. Standby replicas export only the `cloudflare_exporter_*` metrics. The service account needs the RBAC verbs `get`, `create`, and `update` on `leases` in the API group `coordination.k8s.io`.
+You can run several replicas. Set `-leader-election-lease` to the name of a Kubernetes Lease. The replicas then use Lease leader election. Only the leader queries Cloudflare. Standby replicas export only the `cloudflare_exporter_*` metrics. The service account needs the RBAC verbs `get`, `create`, and `update` on `leases` in the API group `coordination.k8s.io`. The Helm chart sets the flag when `replicaCount` is greater than 1. It also creates a Role and RoleBinding with these verbs.
 
 A failover during a node drain takes a few seconds, plus up to one scrape interval. The client library gives no fencing. Two replicas can briefly export the same minute. Aggregate with `max without (pod, instance)`. Never `sum` across replicas. To alert on a missing or duplicate leader, use `sum(cloudflare_exporter_leader) != 1`.
 
@@ -76,14 +76,14 @@ Command-line flags. All flags are optional.
 
 The exporter has no separate fetch or poll interval. It has no background cache. Each scrape of `/metrics` queries Cloudflare directly. The scrape interval therefore sets how often the exporter calls the Cloudflare GraphQL Analytics API. The interval comes from a plain Prometheus `scrape_interval`, a ServiceMonitor `interval`, or a `prometheus.io/interval` annotation. The annotation applies to discovery without the Prometheus Operator.
 
-If Cloudflare rate limits the exporter, widen the scrape interval. Then raise `-analytics-window` to match. Otherwise the exporter under-counts. The `httpRequests1mGroups` dataset returns at most one 1-minute bucket for each query. This dataset backs metrics such as `cloudflare_zone_requests`. If the scrape interval is wider than the window, the traffic between scrapes is silently skipped.
+If Cloudflare rate limits the exporter, widen the scrape interval. Then raise `-analytics-window` to match. Otherwise the exporter under-counts. The `httpRequests1mGroups` dataset returns one row for each whole minute. The exporter sums the minutes in the window. This dataset backs metrics such as `cloudflare_zone_requests`. If the scrape interval is wider than the window, the exporter silently skips the traffic between scrapes.
 
 ## Metrics
 
-All `cloudflare_zone_*` analytics metrics are gauges. Each gauge holds the sum over the analytics window for that scrape. Cloudflare's GraphQL API returns window aggregates, not running totals. So these metrics cannot be counters. To get a per-second rate, divide by `cloudflare_exporter_analytics_window_seconds`:
+All `cloudflare_zone_*` analytics metrics are gauges. Each gauge holds the sum over the analytics window for that scrape. Cloudflare's GraphQL API returns window aggregates, not running totals. So these metrics cannot be counters. To get a per-second rate, divide by `cloudflare_exporter_analytics_window_seconds`. Every replica exports that metric, so take its `max` first:
 
 ```promql
-cloudflare_zone_requests / on() group_left cloudflare_exporter_analytics_window_seconds
+max without (pod, instance) (cloudflare_zone_requests) / on() group_left max(cloudflare_exporter_analytics_window_seconds)
 ```
 
 Every zone metric has the labels `zone_id` and `zone`.
@@ -224,6 +224,8 @@ helm install cloudflare-exporter charts/cloudflare-exporter \
   --set apiToken.existingSecret=cloudflare-exporter-token
 ```
 
+The chart runs two replicas by default. With more than one replica, it turns on leader election. See [High availability](#high-availability).
+
 See the chart README for the full list of values. The list includes discovery jobs, `serviceMonitor`, resources, and tolerations.
 
 Each tagged release publishes a pre-built image to `ghcr.io/willhaben/cloudflare-prometheus-exporter-go:vX.Y.Z`. The default `image.repository` of the chart already points to this image.
@@ -261,7 +263,7 @@ make lint    # gofmt, go vet, golangci-lint
 
 ## Releasing
 
-GoReleaser creates the binary releases when you push a `v*` tag. The Helm chart `appVersion` must match that tag. It is the default `image.tag`. The release workflow fails if they do not match. Bump the chart first:
+When you push a `v*` tag, GoReleaser builds the binary, publishes the GitHub Release, and pushes the image. The Helm chart `appVersion` must match that tag. The chart uses `v` plus `appVersion` as the default `image.tag`. The release workflow fails if they do not match. Bump the chart first:
 
 ```sh
 make bump VERSION=0.2.0          # sets version and appVersion in charts/cloudflare-exporter/Chart.yaml

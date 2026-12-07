@@ -2,7 +2,7 @@
 
 A Prometheus exporter for Cloudflare zone analytics. It follows the structure of [YACE](https://github.com/nerdswords/yet-another-cloudwatch-exporter). It is a plain Go binary with YAML-configured discovery jobs and tag-based resource filtering. It does not use the Cloudflare Workers runtime. You can deploy it as an ordinary Kubernetes pod.
 
-This project is a rewrite of [cloudflare-prometheus-exporter](https://github.com/talosrobert/cloudflare-prometheus-exporter). It covers a core subset of the metrics of that project. The subset includes zone and account discovery, HTTP, DNS, error and latency, and firewall and WAF event analytics. It also includes Cloudflare Resource Tagging. Resource Tagging filters the zones that the exporter scrapes. The exporter does not yet port these metric families: SSL certs, Magic Transit, Workers, Logpush, Stream, Images, and network analytics.
+This project is a rewrite of [cloudflare-prometheus-exporter](https://github.com/cloudflare/cloudflare-prometheus-exporter). It covers a core subset of the metrics of that project. The subset includes zone and account discovery, HTTP, DNS, error and latency, and firewall and WAF event analytics. It also includes Cloudflare Resource Tagging. Resource Tagging filters the zones that the exporter scrapes. The exporter does not yet port these metric families: SSL certs, Magic Transit, Workers, Logpush, Stream, Images, and network analytics.
 
 ## Features
 

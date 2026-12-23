@@ -132,7 +132,7 @@ Every zone metric has the labels `zone_id` and `zone`.
 | `cloudflare_zone_error_ratio` | `side` | 4xx and 5xx error ratio, by side. `edge` is the edge 4xx and 5xx responses divided by all requests. `origin` is the origin 4xx and 5xx responses divided by the requests that reached the origin. The `origin` side excludes edge cache hits, edge blocks, and all other requests that the origin never receives |
 | `cloudflare_zone_origin_response_duration_seconds` | | Average origin response duration. Requests that reached the origin are weighted by request count |
 | `cloudflare_zone_error_result_truncated` | (zone labels) | 1 if the error and latency analytics result for the zone reached `-query-limit` in this scrape |
-| `cloudflare_zone_low_confidence_rows` | `dataset` | The number of sampled rows in this scrape with too few records for a steady extrapolation. The count is for each Cloudflare dataset. On the datasets that this exporter scales, these rows are published unscaled. See [Sampling](#sampling) |
+| `cloudflare_zone_low_confidence_rows` | `dataset` | The number of sampled rows in this scrape with too few records for a steady extrapolation. The count is for each Cloudflare dataset. See [Sampling](#sampling) |
 
 Exporter self-metrics:
 
@@ -157,15 +157,11 @@ The `origin` side of `cloudflare_zone_error_ratio` and `cloudflare_zone_origin_r
 
 ### Sampling
 
-Cloudflare's `*Adaptive*` datasets are [adaptively sampled](https://developers.cloudflare.com/analytics/sampling/). Under load, a dataset stores only a fraction of its events. Each stored event has a `sampleInterval`. This is the reciprocal of its inclusion probability. Three of these datasets are used here. They do not all need the same treatment.
+Cloudflare's `*Adaptive*` datasets are [adaptively sampled](https://developers.cloudflare.com/analytics/sampling/). Under load, a dataset stores only a fraction of its events. Each stored event has a `sampleInterval`. This is the reciprocal of its inclusion probability.
 
-`firewallEventsAdaptiveGroups` and `dnsAnalyticsAdaptiveGroups` report `count` as the number of sampled records. So this exporter reports `count × avg(sampleInterval)` for each group. This is the same estimate that the Cloudflare dashboard shows. `httpRequestsAdaptiveGroups` supplies the error and latency, host, bot, and WAF-score metrics. It works differently. Cloudflare already extrapolates its `count` and `sum.*` fields. This was verified against `httpRequests1mGroups`. The exporter publishes these rows as returned. Scaling them again would count the traffic twice. The HTTP request metrics come from `httpRequests1mGroups`. This is a non-sampled rollup, so these metrics are exact. The `*_result_truncated` gauges count raw rows against `-query-limit`. Sampling does not affect them.
+This exporter uses `firewallEventsAdaptiveGroups`, `dnsAnalyticsAdaptiveGroups`, and `httpRequestsAdaptiveGroups`. Cloudflare already extrapolates `count` and `sum.*` in these datasets. The exporter publishes them as returned. A multiplication by `sampleInterval` would count the traffic twice. The HTTP request metrics come from `httpRequests1mGroups`. This is a non-sampled rollup, so these metrics are exact. The `*_result_truncated` gauges count raw rows against `-query-limit`. Sampling does not affect them.
 
-An extrapolation is only as good as its sample. Suppose a group holds two sampled records and a `sampleInterval` in the millions. The group then stands for millions of events that never happened. This affects one scrape. The next scrape returns to normal.
-
-The exporter scales two datasets itself: `firewallEventsAdaptiveGroups` and `dnsAnalyticsAdaptiveGroups`. On these datasets, a row with fewer than 10 records is not scaled. The exporter publishes its count as the raw sampled sum. This undercounts the row. The error is limited by the sampling rate. The extrapolation that it replaces has no such limit. A row with a `sampleInterval` of 1 is exact, not estimated. The exporter always publishes these rows as they are, however few records they hold.
-
-`cloudflare_zone_low_confidence_rows` counts these thin rows for each zone. The counts are split by `dataset`. On `firewallEventsAdaptiveGroups` and `dnsAnalyticsAdaptiveGroups`, the counted rows are the rows left unscaled. The exporter withholds nothing on `httpRequestsAdaptiveGroups`. For that dataset, the label marks rows whose Cloudflare extrapolation is based on few records. A high value there is a warning about the number. It does not change the number. In all cases, a value that stays high means the window is too short for that zone's sampling rate.
+`cloudflare_zone_low_confidence_rows` counts the sampled rows with fewer than 10 sampled records, for each zone and `dataset`. The exporter does not change or withhold these rows. A value that stays high means the window is too short for that zone's sampling rate.
 
 ### Partial-permission behaviour
 

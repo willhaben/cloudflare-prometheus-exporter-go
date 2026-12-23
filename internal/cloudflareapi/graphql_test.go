@@ -142,7 +142,7 @@ func TestClient_FetchDNSMetrics(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"data":{"viewer":{"accounts":[{"dnsAnalyticsAdaptiveGroups":[
 			{"count":10,"dimensions":{"zoneTag":"zone-1","queryType":"A","responseCode":"NOERROR"}},
-			{"count":20,"avg":{"sampleInterval":3},"dimensions":{"zoneTag":"zone-1","queryType":"A","responseCode":"NXDOMAIN"}},
+			{"count":20,"avg":{"sampleInterval":2},"dimensions":{"zoneTag":"zone-1","queryType":"A","responseCode":"NXDOMAIN"}},
 			{"count":1,"avg":{"sampleInterval":3},"dimensions":{"zoneTag":"zone-1","queryType":"AAAA","responseCode":"NXDOMAIN"}}
 		]}]}}}`))
 	})
@@ -158,11 +158,11 @@ func TestClient_FetchDNSMetrics(t *testing.T) {
 	if got[0].Count != 10 || got[0].QueryType != "A" || got[0].ResponseCode != "NOERROR" {
 		t.Errorf("unexpected first group: %+v", got[0])
 	}
-	// Enough records to believe the extrapolation: 20 × 3.
-	if got[1].Count != 60 || got[1].LowConfidence {
-		t.Errorf("sampled group Count = %v, LowConfidence = %v, want 60 and false", got[1].Count, got[1].LowConfidence)
+	// Already extrapolated by Cloudflare.
+	if got[1].Count != 20 || got[1].LowConfidence {
+		t.Errorf("sampled group Count = %v, LowConfidence = %v, want 20 and false", got[1].Count, got[1].LowConfidence)
 	}
-	// One record behind a sampleInterval of 3: flagged and left unscaled.
+	// A thin sampled row is flagged.
 	if got[2].Count != 1 || !got[2].LowConfidence {
 		t.Errorf("thin group Count = %v, LowConfidence = %v, want 1 and true", got[2].Count, got[2].LowConfidence)
 	}
@@ -179,7 +179,7 @@ func TestClient_FetchWAFMetrics(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"data":{"viewer":{"zones":[{"zoneTag":"zone-1","firewallEventsAdaptiveGroups":[
 			{"count":5,"avg":{"sampleInterval":1},"dimensions":{"action":"block","source":"waf","ruleId":"abc123","clientCountryName":"US"}},
-			{"count":20,"avg":{"sampleInterval":2.5},"dimensions":{"action":"challenge","source":"botManagement","ruleId":"","clientCountryName":"DE"}},
+			{"count":20,"avg":{"sampleInterval":2},"dimensions":{"action":"challenge","source":"botManagement","ruleId":"","clientCountryName":"DE"}},
 			{"count":2,"avg":{"sampleInterval":2.5},"dimensions":{"action":"challenge","source":"botManagement","ruleId":"","clientCountryName":"AT"}}
 		]}]}}}`))
 	})
@@ -195,11 +195,11 @@ func TestClient_FetchWAFMetrics(t *testing.T) {
 	if got[0].Count != 5 || got[0].LowConfidence || got[0].Action != "block" || got[0].Source != "waf" || got[0].RuleID != "abc123" || got[0].Country != "US" {
 		t.Errorf("unexpected first group: %+v", got[0])
 	}
-	// Enough records to believe the extrapolation: 20 × 2.5.
-	if got[1].Count != 50 || got[1].LowConfidence {
-		t.Errorf("sampled group Count = %v, LowConfidence = %v, want 50 and false", got[1].Count, got[1].LowConfidence)
+	// Already extrapolated by Cloudflare.
+	if got[1].Count != 20 || got[1].LowConfidence {
+		t.Errorf("sampled group Count = %v, LowConfidence = %v, want 20 and false", got[1].Count, got[1].LowConfidence)
 	}
-	// Two records behind a sampleInterval of 2.5: flagged and left unscaled.
+	// A thin sampled row is flagged.
 	if got[2].Count != 2 || !got[2].LowConfidence {
 		t.Errorf("thin group Count = %v, LowConfidence = %v, want 2 and true", got[2].Count, got[2].LowConfidence)
 	}
@@ -216,7 +216,7 @@ func TestClient_FetchErrorMetrics(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"data":{"viewer":{"zones":[{"zoneTag":"zone-1","httpRequestsAdaptiveGroups":[
 			{"count":3,"avg":{"originResponseDurationMs":120,"sampleInterval":1},"sum":{"edgeRequestBytes":150,"edgeResponseBytes":900},"dimensions":{"edgeResponseStatus":500,"originResponseStatus":500,"clientCountryName":"US","clientRequestHTTPHost":"example.com","wafAttackScoreClass":"attack","botManagementDecision":"automated","verifiedBotCategory":""}},
-			{"count":50,"avg":{"originResponseDurationMs":-1,"sampleInterval":10},"sum":{"edgeRequestBytes":50,"edgeResponseBytes":200},"dimensions":{"edgeResponseStatus":403,"originResponseStatus":0,"clientCountryName":"FR","clientRequestHTTPHost":"example.com","wafAttackScoreClass":"clean","botManagementDecision":"verified_bot","verifiedBotCategory":"Search Engine Crawler"}}
+			{"count":50,"avg":{"originResponseDurationMs":-1,"sampleInterval":5},"sum":{"edgeRequestBytes":50,"edgeResponseBytes":200},"dimensions":{"edgeResponseStatus":403,"originResponseStatus":0,"clientCountryName":"FR","clientRequestHTTPHost":"example.com","wafAttackScoreClass":"clean","botManagementDecision":"verified_bot","verifiedBotCategory":"Search Engine Crawler"}}
 		]}]}}}`))
 	})
 
@@ -267,8 +267,8 @@ func TestFetchErrorMetrics_RowsNotScaledLowConfidenceFlagged(t *testing.T) {
 		{"thin and heavily sampled", 2, 2915000, 2, 10, true},
 		{"thin but exact", 3, 1, 3, 10, false},
 		{"thin, no sampleInterval reported", 3, 0, 3, 10, false},
-		{"at the threshold", 10, 100, 10, 10, false},
-		{"just below the threshold", 9, 100, 9, 10, true},
+		{"at the threshold", 1000, 100, 1000, 10, false},
+		{"just below the threshold", 900, 100, 900, 10, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

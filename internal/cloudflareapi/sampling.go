@@ -1,25 +1,13 @@
 package cloudflareapi
 
-// estimatedCount scales a sampled *AdaptiveGroups row count up to the number
-// of real events it stands for. Cloudflare stores each event's sample
-// interval (the reciprocal of its inclusion probability, ≥ 1), so a group's
-// count × avg(sampleInterval) is the estimated event total — exactly how
-// Cloudflare's own dashboard reports sampled data
-// (https://developers.cloudflare.com/analytics/sampling/). Rows that carry no
-// sampleInterval decode as 0 and are taken at face value.
-func estimatedCount(count, sampleInterval float64) float64 {
-	if sampleInterval <= 0 {
-		return count
-	}
-	return count * sampleInterval
-}
+import "math"
 
-// minRawSamplesForConfidence is the fewest sampled records whose scaled total
-// is worth believing; below it the relative error (~1/√n) swamps the estimate.
+// minRawSamplesForConfidence is the fewest sampled records that give a steady
+// estimate; below it the relative error (~1/√n) is too large.
 const minRawSamplesForConfidence = 10
 
-// lowConfidence reports whether scaling this row would multiply a handful of
-// records into an estimate that swings by orders of magnitude between windows.
+// lowConfidence reports whether a sampled row is too thin for a steady estimate.
+// count is already extrapolated, so the division recovers the sampled records.
 func lowConfidence(count, sampleInterval float64) bool {
-	return sampleInterval > 1 && count < minRawSamplesForConfidence
+	return sampleInterval > 1 && math.Round(count/sampleInterval) < minRawSamplesForConfidence
 }

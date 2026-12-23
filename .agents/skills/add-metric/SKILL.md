@@ -31,7 +31,7 @@ The `*Adaptive*` datasets are sampled. Always request `avg { sampleInterval }` f
 
 `httpRequestsAdaptiveGroups` returns `count` and `sum.*` already extrapolated. Use them as returned. Do not multiply them by `sampleInterval`.
 
-For any other dataset, compare its numbers with an exact source before you decide how to use them. For HTTP, the exact dataset is `httpRequests1mGroups`. It backs `cloudflare_zone_requests`. Read `internal/cloudflareapi/sampling.go` for `estimatedCount` and `lowConfidence`. The `Sampling` section of `README.md` explains the current choices.
+For any other dataset, compare its numbers with an exact source before you decide how to use them. For HTTP, the exact dataset is `httpRequests1mGroups`. It backs `cloudflare_zone_requests`. Read `internal/cloudflareapi/sampling.go` for `lowConfidence`. The `Sampling` section of `README.md` explains the current choices.
 
 ## 4. Change the API layer
 

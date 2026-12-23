@@ -1157,8 +1157,7 @@ func TestCollector_LowConfidenceRowsCounted(t *testing.T) {
 	}
 }
 
-// The WAF and DNS datasets are scaled by the exporter, so a thin row there is
-// left unscaled and counted under its own dataset label.
+// A thin row is counted under its own dataset label.
 func TestCollector_LowConfidenceRowsPerDataset(t *testing.T) {
 	fc := newFake()
 	fc.wafGroups = append(fc.wafGroups,
